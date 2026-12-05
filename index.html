@@ -269,6 +269,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
         import { getDatabase, ref, set, onValue, push, update } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyD_E1AWCr1K5DDvohRwCEliiy--o4Q2kxs",
@@ -282,6 +283,7 @@
 
         const app = initializeApp(firebaseConfig);
         const db = getDatabase(app);
+        const auth = getAuth(app);
 
         const urlParams = new URLSearchParams(window.location.search);
         const ROOM_ID = "travel_" + (urlParams.get('room') || 'tokyo');
@@ -295,10 +297,17 @@
         // 🌟 수정 모드 관리 변수
         let editingCardKey = null; 
 
-        onValue(ref(db, ROOM_ID), (snapshot) => {
-            allDaysData = snapshot.val() || {};
-            loadTimelineData(); 
-        });
+        // 실시간 동기화 (익명 로그인 준비가 끝난 뒤에 시작)
+        let realtimeStarted = false;
+        function startRealtimeSync() {
+            if (realtimeStarted) return;
+            realtimeStarted = true;
+
+            onValue(ref(db, ROOM_ID), (snapshot) => {
+                allDaysData = snapshot.val() || {};
+                loadTimelineData(); 
+            });
+        }
 
         window.switchDay = function(day) {
             currentActiveDay = day;
@@ -513,6 +522,16 @@
                 }
             });
         }
+        // 🔐 보안 규칙(로그인 필요)에 대비한 익명 로그인 준비
+        // · Firebase 콘솔에서 익명 로그인이 꺼져 있으면 예전처럼 로그인 없이 그대로 동작합니다.
+        (async function boot() {
+            try {
+                await signInAnonymously(auth);
+            } catch (err) {
+                console.warn('[travel] 익명 로그인을 시작하지 못했습니다. 로그인 없이 계속합니다.', err && err.code ? err.code : err);
+            }
+            startRealtimeSync();
+        })();
     </script>
 </body>
 </html>
